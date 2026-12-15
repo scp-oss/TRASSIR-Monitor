@@ -541,6 +541,7 @@ docker compose logs web | grep пароль   # если TM_ADMIN_PASSWORD не 
 | `TM_ADMIN_PASSWORD` | пароль администратора; пусто — сгенерируется при первом старте |
 | `TM_POLL_INTERVAL`, `TM_RETENTION_DAYS`, `TM_CPU_*`, `TM_ARCHIVE_*` | опрос и пороги |
 | `TG_TOKEN`, `TG_CHAT_IDS`, `TG_PROXY`, `TG_MONITOR_URL` | Telegram |
+| `TG_API_BASE`, `TG_API_KEY` | свой relay/worker вместо api.telegram.org (`<адрес>/bot<токен>/sendMessage?auth=<ключ>`) |
 | `SMTP_SERVER`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `MAIL_TO` | почта |
 | `TM_COOKIE_SECURE=1` | cookie сессии только по HTTPS (за HTTPS-прокси) |
 

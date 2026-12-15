@@ -690,6 +690,29 @@ def _telegram_api_url(cfg, method):
 # ОТПРАВКА СООБЩЕНИЙ В TELEGRAM
 # ============================================
 
+def _scrub(msg, cfg):
+    """
+    Убирает из текста ошибки токен бота, ключ relay и адрес relay/worker:
+    requests пишет в ConnectionError полный URL запроса
+    (<адрес>/bot<токен>/sendMessage?auth=<ключ>), а этот текст уходит
+    и в лог, и в ответ кнопки "Тест" на /settings.
+    """
+    msg = str(msg)
+    if not cfg:
+        return msg
+    for secret, mask in ((cfg.get('token'), '<токен>'), (cfg.get('api_key'), '<ключ>')):
+        if secret:
+            msg = msg.replace(secret, mask)
+    base = (cfg.get('api_base') or '').strip().rstrip('/')
+    if base:
+        host = re.sub(r'^https?://', '', base).split('/')[0].rsplit('@', 1)[-1]
+        host = host.rsplit(':', 1)[0] if host.count(':') == 1 else host
+        msg = msg.replace(base, '<relay>')
+        if host:
+            msg = msg.replace(host, '<relay>')
+    return msg
+
+
 def send_telegram_message(chat_id, text):
     """
     Отправляет HTML-сообщение в Telegram.
@@ -723,7 +746,7 @@ def send_telegram_message(chat_id, text):
                 # Код 200, но тело не JSON — типичный симптом "домен отвечает,
                 # но это не реальный Bot API" (например HTML-страница ошибки
                 # от собственного relay/worker пользователя).
-                LAST_SEND_ERROR = f"HTTP 200, но ответ не похож на Telegram API: {response.text[:200]!r}"
+                LAST_SEND_ERROR = f"HTTP 200, но ответ не похож на Telegram API: {_scrub(response.text[:200], cfg)!r}"
                 print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] ERRO {LAST_SEND_ERROR}")
                 return False
             if result.get('ok'):
@@ -735,7 +758,7 @@ def send_telegram_message(chat_id, text):
         # Непустое тело при ошибке часто самое полезное — особенно для
         # своего relay/worker: 404 (не тот путь), 401/403 (неверный ключ),
         # 502/503 (сам relay не достучался до настоящего Telegram) и т.п.
-        LAST_SEND_ERROR = f"HTTP {response.status_code}: {response.text[:200]!r}"
+        LAST_SEND_ERROR = f"HTTP {response.status_code}: {_scrub(response.text[:200], cfg)!r}"
         print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] ERRO {LAST_SEND_ERROR}")
         return False
     except requests.exceptions.Timeout:
@@ -743,15 +766,15 @@ def send_telegram_message(chat_id, text):
         print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] ERRO {LAST_SEND_ERROR}")
         return False
     except requests.exceptions.ProxyError as e:
-        LAST_SEND_ERROR = f"Ошибка прокси: {e}"
+        LAST_SEND_ERROR = f"Ошибка прокси: {_scrub(e, cfg)}"
         print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] ERRO {LAST_SEND_ERROR}")
         return False
     except requests.exceptions.ConnectionError as e:
-        LAST_SEND_ERROR = f"Ошибка соединения: {e}"
+        LAST_SEND_ERROR = f"Ошибка соединения: {_scrub(e, cfg)}"
         print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] ERRO {LAST_SEND_ERROR}")
         return False
     except Exception as e:
-        LAST_SEND_ERROR = f"Неизвестная ошибка отправки: {e}"
+        LAST_SEND_ERROR = f"Неизвестная ошибка отправки: {_scrub(e, cfg)}"
         print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] ERRO {LAST_SEND_ERROR}")
         return False
 
@@ -1198,7 +1221,9 @@ def run_bot():
     else:
         tok = cfg['token']
         print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] Токен: {tok[:10]}...{tok[-4:]}")
-    if cfg and cfg.get('proxy'):
+    if cfg and cfg.get('api_base'):
+        print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] Подключение: свой relay/worker (адрес не выводится)")
+    elif cfg and cfg.get('proxy'):
         print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] Прокси: настроен")
     else:
         print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] Подключение: прямое")

@@ -3234,7 +3234,12 @@ def api_telegram_settings():
                 s = dict(conn.execute("SELECT key, value FROM telegram_settings").fetchall())
                 raw_proxy_url = s.pop("proxy_url", "")
                 raw_api_key = s.pop("api_key", "")
+                raw_api_base = s.pop("api_base", "")
                 result.update(s)
+                # адрес своего relay/worker тоже не показываем целиком
+                result["api_base_configured"] = bool(raw_api_base)
+                _h = re.sub(r"^https?://", "", raw_api_base).split("/")[0]
+                result["api_base_masked"] = (raw_api_base.split("://")[0] + "://" + _h[:3] + "\u2026" + _h[-3:]) if len(_h) > 6 else ("***" if raw_api_base else "")
                 result["proxy_url_configured"] = bool(raw_proxy_url)
                 result["proxy_url_masked"] = _mask_secret_url(raw_proxy_url)
                 result["api_key_configured"] = bool(raw_api_key)
@@ -3256,6 +3261,8 @@ def api_telegram_settings():
         conn.close()
         return jsonify({"ok": 0, "error": "Адрес своего API (workers/relay) должен начинаться с http:// или https://"}), 400
     for key, value in data.items():
+        if key not in ("proxy_url", "api_base", "api_key"):
+            continue
         conn.execute("INSERT OR REPLACE INTO telegram_settings (key, value) VALUES (?, ?)", (key, str(value)))
     conn.commit()
     conn.close()
@@ -5927,8 +5934,10 @@ function renderTelegram(chats, cfg) {
 function renderTgTransport(cfg) {
     var proxyConfigured = !!(cfg.proxy_url_configured || cfg.proxy_configured);
     var proxyMasked = cfg.proxy_url_masked || cfg.proxy_masked || '';
-    var apiBase = cfg.api_base || '';
-    var mode = apiBase ? 'relay' : (proxyConfigured ? 'proxy' : 'direct');
+    var apiBaseConfigured = !!cfg.api_base_configured;
+    var apiBaseHint = apiBaseConfigured ? ('настроен: ' + escapeHtml(cfg.api_base_masked || '***') + ', оставьте пустым чтобы не менять') : 'https://ваш-домен.example';
+    var mode = apiBaseConfigured ? 'relay' : (proxyConfigured ? 'proxy' : 'direct');
+    window.__tgApiBaseConfigured = apiBaseConfigured;
     var apiKeyHint = cfg.api_key_configured ? ('настроен: ' + escapeHtml(cfg.api_key_masked || '***')) : 'не настроен';
     window.__tgProxyConfigured = proxyConfigured;
 
@@ -5951,7 +5960,7 @@ function renderTgTransport(cfg) {
         '<label class="form-check-label" for="tgModeRelay">Через свой relay/worker (обход блокировки без прокси)</label>' +
         '</div>' +
         '<div id="tgRelayFields" class="ms-4 mt-1 mb-2" style="display:' + (mode==='relay'?'block':'none') + ';">' +
-        '<input type="text" id="tgApiBase" class="form-control form-control-sm mb-1" placeholder="https://ваш-домен.example" value="' + escapeHtml(apiBase) + '">' +
+        '<input type="text" id="tgApiBase" class="form-control form-control-sm mb-1" placeholder="' + apiBaseHint + '" value="" autocomplete="off">' +
         '<input type="text" id="tgApiKey" class="form-control form-control-sm" placeholder="Ключ авторизации — ' + apiKeyHint + ', оставьте пустым чтобы не менять">' +
         '<small style="color:var(--muted);">Запрос уйдёт на &lt;адрес&gt;/bot&lt;токен&gt;/sendMessage?auth=&lt;ключ&gt; — это ДОЛЖЕН быть ваш собственный, доверенный сервер/worker: токен бота уходит на него открытым текстом, как на настоящий api.telegram.org.</small>' +
         '</div>' +
@@ -5979,8 +5988,9 @@ async function saveTgTransport() {
         if (proxyUrl) { payload.proxy_url = proxyUrl; }
     } else {
         var apiBase = document.getElementById('tgApiBase').value.trim();
-        if (!apiBase) { alert('Укажите адрес своего relay/worker'); return; }
-        payload = {api_base: apiBase, proxy_url: ''};
+        if (!apiBase && !window.__tgApiBaseConfigured) { alert('Укажите адрес своего relay/worker'); return; }
+        payload = {proxy_url: ''};
+        if (apiBase) { payload.api_base = apiBase; }
         var apiKey = document.getElementById('tgApiKey').value.trim();
         if (apiKey) { payload.api_key = apiKey; }
     }

@@ -53,8 +53,8 @@ def wait_db(timeout=120):
             con = sqlite3.connect(DB, timeout=5)
             ok = con.execute(
                 "SELECT count(*) FROM sqlite_master WHERE type='table' "
-                "AND name IN ('settings','mail_settings','telegram_chats','mail_recipients')"
-            ).fetchone()[0] == 4
+                "AND name IN ('settings','mail_settings','telegram_chats','mail_recipients','telegram_settings')"
+            ).fetchone()[0] == 5
             con.close()
             if ok:
                 return True
@@ -93,6 +93,12 @@ def seed_db():
                      ("SMTP_FROM", "from_addr"), ("MAIL_ENABLED", "enabled")):
         if env(var):
             put("mail_settings", key, env(var))
+    # способ отправки в Telegram: свой relay/worker и/или прокси (как в /settings)
+    if env("TG_API_BASE"):
+        put("telegram_settings", "api_base", env("TG_API_BASE").rstrip("/"))
+        put("telegram_settings", "proxy_url", "")
+    if env("TG_API_KEY"):
+        put("telegram_settings", "api_key", env("TG_API_KEY"))
     for addr in filter(None, (a.strip() for a in env("MAIL_TO").split(","))):
         con.execute("INSERT OR IGNORE INTO mail_recipients (email) VALUES (?)", (addr,))
     for chat in filter(None, (c.strip() for c in env("TG_CHAT_IDS").split(","))):
