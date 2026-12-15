@@ -516,3 +516,38 @@ SOCKS5 требует пакет `PySocks` — ставится автомати
 Вопросы и предложения — через [Issues](https://github.com/scp-oss/TRASSIR-Monitor/issues)
 
 </div>
+
+---
+
+## 🐳 Docker
+
+Образ `scposs/trassir-monitor` — дашборд и оба нотифайера, без nginx и systemd:
+gunicorn (gevent-websocket) сам отдаёт страницы, `/static` и WebSocket.
+Все настройки — переменные окружения, данные — в томе `tm-data`.
+
+```bash
+mkdir trassir-monitor && cd trassir-monitor
+curl -fsSLO https://raw.githubusercontent.com/scp-oss/TRASSIR-Monitor/main/compose.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/scp-oss/TRASSIR-Monitor/main/docker/.env.example
+nano .env                       # порт, пароль, модули, SMTP/Telegram
+docker compose up -d
+docker compose logs web | grep пароль   # если TM_ADMIN_PASSWORD не задан
+```
+
+| Переменная | Что задаёт |
+|---|---|
+| `COMPOSE_PROFILES` | модули: пусто, `telegram`, `mail` или `telegram,mail` |
+| `TM_HTTP_PORT`, `TM_BIND` | порт и адрес на хосте (`127.0.0.1` — за своим обратным прокси) |
+| `TM_ADMIN_PASSWORD` | пароль администратора; пусто — сгенерируется при первом старте |
+| `TM_POLL_INTERVAL`, `TM_RETENTION_DAYS`, `TM_CPU_*`, `TM_ARCHIVE_*` | опрос и пороги |
+| `TG_TOKEN`, `TG_CHAT_IDS`, `TG_PROXY`, `TG_MONITOR_URL` | Telegram |
+| `SMTP_SERVER`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `MAIL_TO` | почта |
+| `TM_COOKIE_SECURE=1` | cookie сессии только по HTTPS (за HTTPS-прокси) |
+
+Пустая переменная — значение задаётся в веб-интерфейсе `/settings`.
+Контейнеры работают от непривилегированного пользователя, с read-only
+корнем и без capabilities. Обновление: `docker compose pull && docker compose up -d`.
+Удаление вместе с данными: `docker compose down -v`.
+
+Сборка своего образа: `docker build -t trassir-monitor .` — код приложения
+берётся из тех же heredoc-блоков установщиков (`docker/extract.py`).

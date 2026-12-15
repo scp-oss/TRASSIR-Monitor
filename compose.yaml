@@ -1,0 +1,50 @@
+# TRASSIR Monitor в Docker.
+#   cp .env.example .env   # заполнить
+#   docker compose up -d
+# Модули (Telegram, почта) включаются через COMPOSE_PROFILES в .env.
+name: trassir-monitor
+
+x-common: &common
+  image: ${TM_IMAGE:-scposs/trassir-monitor:latest}
+  restart: unless-stopped
+  env_file: .env
+  volumes:
+    - tm-data:/opt/trassir-monitor/data
+  read_only: true
+  tmpfs:
+    - /tmp
+    - /opt/trassir-monitor/logs
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  web:
+    <<: *common
+    command: ["web"]
+    environment:
+      TM_ROLE: web
+    ports:
+      - "${TM_BIND:-0.0.0.0}:${TM_HTTP_PORT:-8080}:8080"
+
+  telegram:
+    <<: *common
+    profiles: [telegram]
+    command: ["telegram"]
+    environment:
+      TM_ROLE: telegram
+    depends_on: [web]
+
+  mail:
+    <<: *common
+    profiles: [mail]
+    command: ["mail"]
+    environment:
+      TM_ROLE: mail
+    depends_on: [web]
+
+volumes:
+  tm-data:

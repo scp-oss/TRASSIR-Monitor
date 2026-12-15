@@ -746,9 +746,10 @@ app.secret_key = _load_or_create_secret_key()
 # по обычному http.
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-
-# Включаем поддержку Cross-Origin Resource Sharing
-CORS(app)
+# За HTTPS-прокси: TM_COOKIE_SECURE=1 — cookie сессии только по HTTPS
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get("TM_COOKIE_SECURE", "0") == "1"
+# CORS(app) убран: страницы и API работают с того же адреса, разрешать
+# чужим сайтам читать ответы API незачем.
 
 # Инициализация SocketIO для WebSocket (используем gevent — поддерживает Python 3.12+/3.13)
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode="gevent")
@@ -3139,10 +3140,13 @@ def check_version():
 def api_telegram_chats():
     conn = get_db()
     if request.method == "GET":
-        try:
-            chats = [dict(r) for r in conn.execute("SELECT * FROM telegram_chats ORDER BY id").fetchall()]
-        except Exception:
-            chats = []
+        # Список получателей (chat_id) — персональные данные, только после входа.
+        chats = []
+        if session.get("logged_in"):
+            try:
+                chats = [dict(r) for r in conn.execute("SELECT * FROM telegram_chats ORDER BY id").fetchall()]
+            except Exception:
+                chats = []
         conn.close()
         return jsonify(chats)
     if not session.get("logged_in"):
@@ -3206,11 +3210,16 @@ def api_telegram_settings():
                     if token:
                         result["token_configured"] = True
                         result["token_masked"] = token[:10] + "..." + token[-4:]
-                    result["proxy_url"] = cfg["telegram"].get("proxy_url", "").strip()
+                    # proxy_url из ini может нести логин:пароль — только маска
+                    result["proxy_url"] = _mask_secret_url(cfg["telegram"].get("proxy_url", "").strip())
                     ini_proxy = cfg["telegram"].get("proxy", "").strip()
                     result["proxy_configured"] = bool(ini_proxy)
                     result["proxy_masked"] = _mask_secret_url(ini_proxy)
                     break
+        # Без входа — только факт настройки: маски токена/прокси наружу не отдаём
+        if not session.get("logged_in"):
+            result = {"token_configured": result["token_configured"],
+                      "proxy_configured": result.get("proxy_configured", False)}
         # Настройки из БД — только для авторизованных. Способ отправки
         # (proxy_url/api_base/api_key) можно менять здесь без переустановки
         # бота — tg_bot.py перечитывает эти три ключа из той же БД на
@@ -3294,10 +3303,13 @@ def api_telegram_test():
 def api_mail_recipients():
     conn = get_db()
     if request.method == "GET":
-        try:
-            rows = [dict(r) for r in conn.execute("SELECT * FROM mail_recipients ORDER BY id").fetchall()]
-        except Exception:
-            rows = []
+        # Адреса получателей — персональные данные, только после входа.
+        rows = []
+        if session.get("logged_in"):
+            try:
+                rows = [dict(r) for r in conn.execute("SELECT * FROM mail_recipients ORDER BY id").fetchall()]
+            except Exception:
+                rows = []
         conn.close()
         return jsonify(rows)
     if not session.get("logged_in"):
@@ -3342,10 +3354,9 @@ def api_mail_settings():
         try:
             s = dict(conn.execute("SELECT key, value FROM mail_settings").fetchall())
             s["smtp_configured"] = bool(s.get("smtp_server", "").strip())
-            # Пароль только для авторизованных
+            # Без входа — только факт настройки, без сервера/логина/пароля
             if not session.get("logged_in"):
-                s.pop("smtp_pass", None)
-                s.pop("smtp_user", None)
+                s = {"smtp_configured": s["smtp_configured"], "enabled": s.get("enabled", "")}
             else:
                 if s.get("smtp_pass"):
                     s["smtp_pass_masked"] = "\u2022" * 8
