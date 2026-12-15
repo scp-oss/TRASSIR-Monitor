@@ -10,6 +10,8 @@ x-common: &common
   env_file: .env
   volumes:
     - tm-data:/opt/trassir-monitor/data
+    # часовой пояс как на сервере (TZ в .env его переопределяет)
+    - /etc/localtime:/etc/localtime:ro
   read_only: true
   tmpfs:
     - /tmp

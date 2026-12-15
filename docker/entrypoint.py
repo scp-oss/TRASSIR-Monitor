@@ -132,6 +132,10 @@ def run_bot(script):
 
 def main():
     role = (sys.argv[1] if len(sys.argv) > 1 else env("TM_ROLE", "web")).lower()
+    # пустой TZ= (из .env) glibc понимает как UTC; без TZ берётся /etc/localtime хоста
+    if "TZ" in os.environ and not os.environ["TZ"].strip():
+        del os.environ["TZ"]
+        time.tzset()
     os.umask(0o027)
     write_telegram_ini()
     if role == "web":

@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================
-# TRASSIR Monitor v13.7
+# TRASSIR Monitor v13.8
 # Проверено на Debian 12 13
 # ============================================
 set -e
@@ -23,7 +23,7 @@ clear
 # Баннер
 echo -e "${GREEN}╔══════════════════════════════════════════════╗${NC}"
 echo -e "${GREEN}║                                              ║${NC}"
-echo -e "${GREEN}║   TRASSIR Monitor v13.7 — Final Complete     ║${NC}"
+echo -e "${GREEN}║   TRASSIR Monitor v13.8 — Final Complete     ║${NC}"
 echo -e "${GREEN}║   Имена каналов • Алерты • Live дашборд      ║${NC}"
 echo -e "${GREEN}║   Debian 12/13 • gevent • Python 3.12/3.13   ║${NC}"
 echo -e "${GREEN}║                                              ║${NC}"
@@ -543,7 +543,7 @@ echo ""
 cat > $INSTALL_DIR/app/app.py << 'APPEOF'
 #!/usr/bin/env python3
 """
-TRASSIR Monitor v13.7 — Основной файл приложения
+TRASSIR Monitor v13.8 — Основной файл приложения
 Полная версия с определением имён отключённых каналов
 
 Функции:
@@ -551,7 +551,7 @@ TRASSIR Monitor v13.7 — Основной файл приложения
 - Определение имён конкретных отключённых каналов через /objects/
 - Алерты при проблемах (диски, камеры, CPU, архив)
 - WebSocket для live-обновления дашборда
-- Московское время (UTC+3)
+- Время в часовом поясе сервера
 - История и графики
 """
 
@@ -591,7 +591,7 @@ SECRET_KEY_PATH = os.path.join(BASE_DIR, "data", "secret_key.txt")
 # является настоящим бэкапом в текущем виде.
 APP_BACKUP_DIR = os.path.join(BASE_DIR, "data", "app_backups")
 APP_BACKUP_KEEP = 5
-APP_VERSION = "v13.7"
+APP_VERSION = "v13.8"
 
 # Срок хранения локального архива входов в TRASSIR (login_events, см.
 # collect_login_events() ниже) — прямой запрос пользователя: "до 2 недель
@@ -1048,7 +1048,7 @@ def init_db():
             event_time DATETIME,
             username TEXT,
             ip_address TEXT,
-            collected_at DATETIME DEFAULT (datetime('now', '+3 hours')),
+            collected_at DATETIME DEFAULT (datetime('now', 'localtime')),
             FOREIGN KEY (server_id) REFERENCES servers (id),
             UNIQUE (server_id, raw_timestamp)
         )
@@ -1507,7 +1507,7 @@ def collect():
                         server_id, ts, cpu, disks,
                         ch_total, ch_online, arch, uptime, rt
                     ) VALUES (
-                        ?, datetime('now', '+3 hours'), ?, ?,
+                        ?, datetime('now', 'localtime'), ?, ?,
                         ?, ?, ?, ?, ?
                     )
                 """, (
@@ -1526,7 +1526,7 @@ def collect():
                 # ВОССТАНОВЛЕНИЕ СЕРВЕРА (был недоступен — теперь ответил)
                 # ============================================
                 conn.execute("""
-                    UPDATE alerts SET ack = 1, resolved_at = datetime('now', '+3 hours')
+                    UPDATE alerts SET ack = 1, resolved_at = datetime('now', 'localtime')
                     WHERE server_id = ? AND msg LIKE 'Сервер недоступен:%' AND ack = 0
                 """, (server_id,))
                 conn.commit()
@@ -1588,7 +1588,7 @@ def collect():
                                       f"(удалён?), сбросить вручную кнопкой у алерта")
                             elif info["online"]:
                                 conn.execute(
-                                    "UPDATE alerts SET ack = 1, resolved_at = datetime('now', '+3 hours') WHERE id = ?",
+                                    "UPDATE alerts SET ack = 1, resolved_at = datetime('now', 'localtime') WHERE id = ?",
                                     (alert["id"],)
                                 )
                                 conn.commit()
@@ -1607,7 +1607,7 @@ def collect():
                                       f"(переименован или удалён?), сбросить вручную кнопкой у алерта")
                             elif all_channels.get(cam_name, False):
                                 conn.execute(
-                                    "UPDATE alerts SET ack = 1, resolved_at = datetime('now', '+3 hours') WHERE id = ?",
+                                    "UPDATE alerts SET ack = 1, resolved_at = datetime('now', 'localtime') WHERE id = ?",
                                     (alert["id"],)
                                 )
                                 conn.commit()
@@ -1615,7 +1615,7 @@ def collect():
                 elif health["ch_o"] == health["ch_t"]:
                     # Все камеры онлайн по health — закрываем все камерные алерты
                     conn.execute("""
-                        UPDATE alerts SET ack = 1, resolved_at = datetime('now', '+3 hours')
+                        UPDATE alerts SET ack = 1, resolved_at = datetime('now', 'localtime')
                         WHERE server_id = ? AND msg LIKE 'Камера офлайн:%' AND ack = 0
                     """, (server_id,))
                     conn.commit()
@@ -1662,7 +1662,7 @@ def collect():
                         ).fetchone()
                     if not existing:
                         conn.execute(
-                            "INSERT INTO alerts (server_id, ts, level, msg, channel_guid) VALUES (?, datetime('now', '+3 hours'), 'warning', ?, ?)",
+                            "INSERT INTO alerts (server_id, ts, level, msg, channel_guid) VALUES (?, datetime('now', 'localtime'), 'warning', ?, ?)",
                             (server_id, message, guid)
                         )
                         print(f"  ⚠ {server_name}: новый алерт — {message}")
@@ -1701,11 +1701,11 @@ def collect():
                 active_types = {msg.split(":")[0].split("(")[0].strip() for _, msg in alerts_list}
 
                 if "CPU" not in active_types:
-                    conn.execute("UPDATE alerts SET ack = 1, resolved_at = datetime('now', '+3 hours') WHERE server_id = ? AND msg LIKE 'CPU:%' AND ack = 0", (server_id,))
+                    conn.execute("UPDATE alerts SET ack = 1, resolved_at = datetime('now', 'localtime') WHERE server_id = ? AND msg LIKE 'CPU:%' AND ack = 0", (server_id,))
                 if "Ошибка дисков" not in active_types:
-                    conn.execute("UPDATE alerts SET ack = 1, resolved_at = datetime('now', '+3 hours') WHERE server_id = ? AND msg = 'Ошибка дисков' AND ack = 0", (server_id,))
+                    conn.execute("UPDATE alerts SET ack = 1, resolved_at = datetime('now', 'localtime') WHERE server_id = ? AND msg = 'Ошибка дисков' AND ack = 0", (server_id,))
                 if "Архив" not in active_types:
-                    conn.execute("UPDATE alerts SET ack = 1, resolved_at = datetime('now', '+3 hours') WHERE server_id = ? AND msg LIKE 'Архив:%' AND ack = 0", (server_id,))
+                    conn.execute("UPDATE alerts SET ack = 1, resolved_at = datetime('now', 'localtime') WHERE server_id = ? AND msg LIKE 'Архив:%' AND ack = 0", (server_id,))
                 conn.commit()
                 
                 for level, message in alerts_list:
@@ -1726,7 +1726,7 @@ def collect():
                                 conn.commit()
                         else:
                             conn.execute(
-                                "INSERT INTO alerts (server_id, ts, level, msg) VALUES (?, datetime('now', '+3 hours'), ?, ?)",
+                                "INSERT INTO alerts (server_id, ts, level, msg) VALUES (?, datetime('now', 'localtime'), ?, ?)",
                                 (server_id, level, message)
                             )
                             conn.commit()
@@ -1744,7 +1744,7 @@ def collect():
                                 conn.commit()
                         else:
                             conn.execute(
-                                "INSERT INTO alerts (server_id, ts, level, msg) VALUES (?, datetime('now', '+3 hours'), ?, ?)",
+                                "INSERT INTO alerts (server_id, ts, level, msg) VALUES (?, datetime('now', 'localtime'), ?, ?)",
                                 (server_id, level, message)
                             )
                             conn.commit()
@@ -1756,7 +1756,7 @@ def collect():
                         ).fetchone()
                         if not existing:
                             conn.execute(
-                                "INSERT INTO alerts (server_id, ts, level, msg) VALUES (?, datetime('now', '+3 hours'), ?, ?)",
+                                "INSERT INTO alerts (server_id, ts, level, msg) VALUES (?, datetime('now', 'localtime'), ?, ?)",
                                 (server_id, level, message)
                             )
                             conn.commit()
@@ -1794,7 +1794,7 @@ def collect():
                 ).fetchone()
                 if not existing:
                     conn.execute(
-                        "INSERT INTO alerts (server_id, ts, level, msg) VALUES (?, datetime('now', '+3 hours'), 'critical', ?)",
+                        "INSERT INTO alerts (server_id, ts, level, msg) VALUES (?, datetime('now', 'localtime'), 'critical', ?)",
                         (server_id, message)
                     )
                     print(f"  🔴 {server_name}: {message}")
@@ -1856,8 +1856,8 @@ def cleanup_old_data():
         days = int(float(settings.get("retention_days", 30) or 30))
         if days > 0:
             cutoff = f"-{days} days"
-            conn.execute("DELETE FROM health WHERE ts < datetime('now', '+3 hours', ?)", (cutoff,))
-            conn.execute("DELETE FROM alerts WHERE ack = 1 AND ts < datetime('now', '+3 hours', ?)", (cutoff,))
+            conn.execute("DELETE FROM health WHERE ts < datetime('now', 'localtime', ?)", (cutoff,))
+            conn.execute("DELETE FROM alerts WHERE ack = 1 AND ts < datetime('now', 'localtime', ?)", (cutoff,))
             # alert_key — это либо "N", либо "recovery_N", где N = alerts.id.
             # Строка лога осиротела (её алерта больше нет в таблице выше) —
             # значит её самой можно больше не хранить.
@@ -1876,7 +1876,7 @@ def cleanup_old_data():
         # (см. LOGIN_EVENTS_RETENTION_DAYS выше), не завязан на условие
         # "days > 0" настройки "Хранение данных".
         login_cutoff = f"-{LOGIN_EVENTS_RETENTION_DAYS} days"
-        conn.execute("DELETE FROM login_events WHERE event_time < datetime('now', '+3 hours', ?)", (login_cutoff,))
+        conn.execute("DELETE FROM login_events WHERE event_time < datetime('now', 'localtime', ?)", (login_cutoff,))
         conn.commit()
 
         conn.close()
@@ -2376,7 +2376,7 @@ def server_detail(server_id):
     history = conn.execute("""
         SELECT * FROM health 
         WHERE server_id = ? 
-        AND ts > datetime('now', '+3 hours', '-24 hours') 
+        AND ts > datetime('now', 'localtime', '-24 hours') 
         ORDER BY ts
     """, (server_id,)).fetchall()
     
@@ -2556,7 +2556,7 @@ def api_history(server_id):
     history = conn.execute("""
         SELECT * FROM health
         WHERE server_id = ?
-        AND ts > datetime('now', '+3 hours', ?)
+        AND ts > datetime('now', 'localtime', ?)
         ORDER BY ts
     """, (server_id, f'-{hours} hours')).fetchall()
     conn.close()
@@ -3009,7 +3009,7 @@ def acknowledge_alerts(server_id):
 
     conn = get_db()
     conn.execute(
-        "UPDATE alerts SET ack = 1, resolved_at = datetime('now', '+3 hours') WHERE server_id = ? AND ack = 0",
+        "UPDATE alerts SET ack = 1, resolved_at = datetime('now', 'localtime') WHERE server_id = ? AND ack = 0",
         (server_id,)
     )
     conn.commit()
@@ -3036,7 +3036,7 @@ def dismiss_alert(alert_id):
 
     conn = get_db()
     conn.execute(
-        "UPDATE alerts SET ack = 1, resolved_at = datetime('now', '+3 hours') WHERE id = ? AND ack = 0",
+        "UPDATE alerts SET ack = 1, resolved_at = datetime('now', 'localtime') WHERE id = ? AND ack = 0",
         (alert_id,)
     )
     conn.commit()
@@ -3269,6 +3269,13 @@ def api_telegram_settings():
     return jsonify({"ok": 1})
 
 
+@app.route("/api/time")
+def api_time():
+    """Время сервера для часов в шапке: эпоха в мс и смещение пояса сервера от UTC."""
+    off = datetime.now().astimezone().utcoffset()
+    return jsonify({"ms": int(time.time() * 1000), "offset_min": int(off.total_seconds() // 60) if off else 0})
+
+
 @app.route("/api/telegram/test", methods=["POST"])
 def api_telegram_test():
     if not session.get("logged_in"):
@@ -3458,7 +3465,7 @@ def api_services_status():
 if __name__ != "__main__":
     # Вывод при запуске через gunicorn
     print("=" * 60)
-    print("  TRASSIR Monitor v13.7")
+    print("  TRASSIR Monitor v13.8")
     print("  Система мониторинга серверов TRASSIR")
     print("=" * 60)
 
@@ -4045,9 +4052,24 @@ cat > $INSTALL_DIR/templates/base.html << 'BASEEOF'
             });
         }
 
-        // Часы в навигации
+        // Часы в навигации — время СЕРВЕРА (его часовой пояс), а не компьютера
+        // с браузером: /api/time отдаёт время и смещение от UTC, браузер
+        // только досчитывает секунды. {timeZone:'UTC'} — чтобы браузер не
+        // сдвигал уже смещённое время второй раз на свой пояс.
+        var __srvClock = {skew: 0, off: null};
+        function syncServerClock() {
+            fetch('/api/time').then(function(r) { return r.json(); }).then(function(d) {
+                __srvClock.skew = d.ms - Date.now();
+                __srvClock.off = d.offset_min;
+            }).catch(function() {});
+        }
+        syncServerClock();
+        setInterval(syncServerClock, 600000);
         setInterval(function() {
-            document.getElementById('clock').textContent = new Date().toLocaleString('ru-RU');
+            var t = Date.now() + __srvClock.skew;
+            document.getElementById('clock').textContent = (__srvClock.off === null)
+                ? new Date(t).toLocaleString('ru-RU')
+                : new Date(t + __srvClock.off * 60000).toLocaleString('ru-RU', {timeZone: 'UTC'});
         }, 1000);
 
         // WebSocket подключение
@@ -5185,7 +5207,7 @@ function loadEvents() {
                     // configured on the server"), а не как честный UTC-эпох.
                     // Без {timeZone:'UTC'} браузер в московском часовом поясе
                     // (тот же +3, что весь остальной проект уже закладывает —
-                    // см. datetime('now', '+3 hours') в SQL по всему файлу)
+                    // см. datetime('now', 'localtime') в SQL по всему файлу)
                     // добавлял сверху ЕЩЁ +3 часа при рендере через
                     // toLocaleString(), то есть сдвиг применялся дважды:
                     // событие в реальные 09:45 показывалось как 12:45.
@@ -6363,7 +6385,7 @@ echo ""
 # Gunicorn конфигурация
 echo "  • Создание конфигурации Gunicorn..."
 cat > $INSTALL_DIR/gunicorn_config.py << GUNEOF
-# Конфигурация Gunicorn для TRASSIR Monitor v13.7
+# Конфигурация Gunicorn для TRASSIR Monitor v13.8
 # Использует gevent для поддержки WebSocket (совместим с Python 3.12+/3.13)
 
 bind = "127.0.0.1:${APP_PORT}"
@@ -6382,7 +6404,7 @@ echo "    ✓ gunicorn_config.py создан"
 echo "  • Создание systemd сервиса..."
 cat > /etc/systemd/system/$SERVICE.service << SERVEOF
 [Unit]
-Description=TRASSIR Monitor v13.7
+Description=TRASSIR Monitor v13.8
 Documentation=https://github.com/trassir-monitor
 After=network-online.target
 Wants=network-online.target
@@ -6423,7 +6445,7 @@ echo "    ✓ nginx drop-in создан"
 # Nginx конфигурация
 echo "  • Создание конфигурации Nginx..."
 cat > /etc/nginx/sites-available/trassir-monitor << NGINXEOF
-# Nginx конфигурация для TRASSIR Monitor v13.7
+# Nginx конфигурация для TRASSIR Monitor v13.8
 server {
     listen $WEB_PORT default_server;
     listen [::]:$WEB_PORT default_server;
@@ -7021,9 +7043,9 @@ echo ""
 echo -e "${GREEN}╔══════════════════════════════════════════════╗${NC}"
 echo -e "${GREEN}║                                              ║${NC}"
 if [ "$IS_UPDATE" -eq 1 ]; then
-echo -e "${GREEN}║   TRASSIR Monitor v13.7 — ОБНОВЛЁН!          ║${NC}"
+echo -e "${GREEN}║   TRASSIR Monitor v13.8 — ОБНОВЛЁН!          ║${NC}"
 else
-echo -e "${GREEN}║   TRASSIR Monitor v13.7 — УСТАНОВЛЕН!        ║${NC}"
+echo -e "${GREEN}║   TRASSIR Monitor v13.8 — УСТАНОВЛЕН!        ║${NC}"
 fi
 echo -e "${GREEN}║                                              ║${NC}"
 echo -e "${GREEN}╚══════════════════════════════════════════════╝${NC}"
@@ -7049,7 +7071,7 @@ echo -e "   • Live дашборд с автообновлением через
 echo -e "   • Определение ИМЁН конкретных отключённых каналов"
 echo -e "   • Алерты при проблемах (диски, камеры, CPU, архив)"
 echo -e "   • Алерты не дублируются (один на событие)"
-echo -e "   • Московское время (UTC+3)"
+echo -e "   • Время в часовом поясе сервера"
 echo -e "   • Добавление / редактирование / удаление серверов"
 echo -e "   • Графики CPU / камер / архива (6ч, 24ч, 7д)"
 echo -e "   • Состояние дисков ✅ / ❌"

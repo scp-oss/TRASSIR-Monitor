@@ -1157,7 +1157,7 @@ def mark_alert_as_sent(alert_id, chat_id):
     try:
         conn.execute(
             """INSERT OR IGNORE INTO telegram_logs (ts, alert_key, chat_id)
-               VALUES (datetime('now', '+3 hours'), ?, ?)""",
+               VALUES (datetime('now', 'localtime'), ?, ?)""",
             (str(alert_id), str(chat_id))
         )
         conn.commit()

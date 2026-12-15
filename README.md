@@ -79,7 +79,7 @@ wget -O launcher-trassir-monitor.sh https://raw.githubusercontent.com/scp-oss/TR
 > ниже уже используют `-O`.
 
 ```
-TRASSIR-Monitor v13.7 (файл от: 2026-09-08 10:04, коммит: ?)
+TRASSIR-Monitor v13.8 (файл от: 2026-09-08 10:04, коммит: ?)
 
 1.  [true ] Install Dashboard (коммит: d23ecdf)
 2.  [false] Install Email notification
@@ -200,7 +200,7 @@ bash install-mail-notifier.sh
 **Детальная страница** — метрики, интерактивный график, список всех алертов с возможностью сброса (кнопка ✕ у каждого алерта сбрасывает только его, «Сбросить все» — сразу все активные проблемы сервера).
 
 Внизу дашборда и страницы настроек — небольшая строка с версией и датой
-последнего обновления кода (`TRASSIR Monitor v13.7 · обновлено: ... ·
+последнего обновления кода (`TRASSIR Monitor v13.8 · обновлено: ... ·
 коммит: ...`). Каждый install-скрипт (дашборд, Telegram, Email) в конце
 успешного прогона спрашивает у GitHub текущий коммит ветки `main` и
 сохраняет его короткий хеш рядом с базой данных — это единственный
@@ -542,6 +542,7 @@ docker compose logs web | grep пароль   # если TM_ADMIN_PASSWORD не 
 | `TM_POLL_INTERVAL`, `TM_RETENTION_DAYS`, `TM_CPU_*`, `TM_ARCHIVE_*` | опрос и пороги |
 | `TG_TOKEN`, `TG_CHAT_IDS`, `TG_PROXY`, `TG_MONITOR_URL` | Telegram |
 | `TG_API_BASE`, `TG_API_KEY` | свой relay/worker вместо api.telegram.org (`<адрес>/bot<токен>/sendMessage?auth=<ключ>`) |
+| `TZ` | часовой пояс; пусто — как на сервере (compose монтирует `/etc/localtime`) |
 | `SMTP_SERVER`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `MAIL_TO` | почта |
 | `TM_COOKIE_SECURE=1` | cookie сессии только по HTTPS (за HTTPS-прокси) |
 

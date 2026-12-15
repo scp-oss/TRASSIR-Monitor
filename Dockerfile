@@ -24,7 +24,7 @@ RUN set -e; S=/out/opt/trassir-monitor/static; mkdir -p $S/fonts; \
       awk '/^@font-face/{s=1} s&&/\}/{s=0;next} !s' $S/bi.css; } > $S/bootstrap-icons.css; rm $S/bi.css
 
 FROM python:3.12-slim
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 TZ=Europe/Moscow
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY docker/requirements.txt /tmp/requirements.txt
 RUN pip install -U pip && pip install -r /tmp/requirements.txt && rm /tmp/requirements.txt \
  && useradd -r -u 10001 -d /opt/trassir-monitor -s /usr/sbin/nologin tm
