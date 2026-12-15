@@ -2798,3 +2798,24 @@ convention as `z2r_autobench`'s own `CLAUDE.md`. As of this writing no
 real-world server/provider/credential detail has ever been discussed for
 this specific project — keep it that way; if that changes, that detail
 belongs in this org's private notes, never in this file or README.md.
+
+## Uninstaller sync and full rollback (2026-12-15)
+
+`uninstall-trassir-monitor.sh` is the single source of truth. The `UNEOF`
+heredoc in `install-trassir-monitor.sh` (becomes
+`/usr/local/bin/trassir-monitor-uninstall`) is a byte copy of it: after
+editing the standalone file, re-embed it and run `bash -n` on both.
+
+On first install the installer records the pre-install state in
+`data/.install_state` (packages it installed, nginx default site state,
+wait-online units it enabled, whether /root/.cache/pip and /var/www existed)
+plus `data/.pkgs_before` (full dpkg list). The uninstaller reverts exactly
+that: all four units (incl. trassir-tgproxy), nginx site + drop-in,
+logrotate, launcher and helper commands, default site, wait-online, pip
+cache, and purges only packages absent before install that nothing else
+needs (apt-mark auto + simulated autoremove). pip runs with
+PIP_NO_CACHE_DIR=1. Verified in a Debian 12 systemd container: filesystem,
+package and enabled-unit snapshots before install and after uninstall are
+identical, also with a pre-existing nginx and its own site. Installs made
+before this change have no state file: packages, wait-online and pip cache
+are then left alone.
